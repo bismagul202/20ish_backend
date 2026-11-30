@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Banner;
 use App\Models\Category;
 use App\Models\Role;
 use App\Models\User;
@@ -52,6 +53,20 @@ class CmsTest extends TestCase
                 ->assertJsonStructure(['sections' => ['products', 'categories', 'banners', 'pages'], 'recent']);
             $this->get('/admin/products/edit')->assertOk()->assertSee('Add product photos')
                 ->assertSee('New Arrivals')->assertSee('Trending Finds');
+            $this->get('/admin/banners')->assertOk()->assertSee('Manage Website logo')->assertSee('Manage Browser tab icon');
+            $this->get('/admin/banners/edit?preset=site-icon')->assertOk()
+                ->assertSee('value="site-icon" selected', false);
+            $this->post('/admin/banners/edit', [
+                'title' => 'Browser icon '.$suffix, 'placement' => 'site-icon',
+                'status' => 'active', 'sort_order' => 0, 'image' => $this->photo(),
+            ])->assertSessionHasNoErrors()->assertRedirect();
+            $icon = Banner::query()->where('title', 'Browser icon '.$suffix)->sole();
+            $this->get('/admin/banners/edit?preset=site-icon')->assertOk()
+                ->assertSee(route('cms.save', ['banners', $icon->id]));
+            $iconUrl = '/api/media/'.basename($icon->image_path);
+            $this->getJson('/api/storefront')->assertOk()
+                ->assertJsonFragment(['placement' => 'site-icon', 'image' => $iconUrl]);
+            $this->get($iconUrl)->assertOk();
 
             $this->get('/admin/storefront-copy?group=homepage')->assertOk()->assertSee('Good taste.');
             $this->post('/admin/storefront-copy', [
@@ -73,9 +88,12 @@ class CmsTest extends TestCase
 
             $this->post('/admin/categories/edit', [
                 'name' => 'CMS category', 'slug' => $categorySlug = 'cms-category-'.$suffix,
-                'status' => 'active', 'sort_order' => 0,
+                'status' => 'active', 'sort_order' => 0, 'image' => $this->photo(),
             ])->assertSessionHasNoErrors()->assertRedirect();
             $category = Category::query()->where('slug', $categorySlug)->sole();
+            $this->getJson('/api/storefront')->assertOk()->assertJsonFragment([
+                'slug' => $categorySlug, 'image' => '/api/media/'.basename($category->image_path),
+            ]);
 
             $product = [
                 'name' => 'CMS find', 'slug' => $productSlug = 'cms-find-'.$suffix, 'sku' => 'CMS-'.$suffix,

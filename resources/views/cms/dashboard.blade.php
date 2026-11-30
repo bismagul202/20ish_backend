@@ -82,7 +82,10 @@
             <h2 id="quick-heading">Quick actions</h2>
             @foreach ([
                 ['Create a category', 'Organise the catalogue', route('cms.edit', 'categories')],
-                ['Add a banner', 'Upload campaign artwork', route('cms.edit', 'banners')],
+                ['Add a product', 'Upload product photos and set the price', route('cms.edit', 'products')],
+                ['Change website logo', 'Upload the logo for the storefront header and footer', route('cms.edit', ['section' => 'banners', 'preset' => 'site-logo'])],
+                ['Change browser tab icon', 'Upload a square icon for the storefront', route('cms.edit', ['section' => 'banners', 'preset' => 'site-icon'])],
+                ['Manage website images', 'Change homepage banners and page images', route('cms.section', 'banners')],
                 ['Manage pages', 'Edit website content and metadata', route('cms.pages')],
                 ['Edit 20ISH content', 'Update headings and labels', route('cms.copy')],
                 ['Contact inbox', 'Read customer enquiries', route('cms.contact.index')],

@@ -8,7 +8,7 @@
 @endphp
 @section('title', ($item->exists ? 'Edit ' : 'Add ').$record)
 @section('content')
-    <a class="back" href="{{ ($section === 'pages' ? route('cms.pages') : route('cms.section', $section)) }}">Back to {{ $section }}</a>
+    <a class="back" href="{{ ($section === 'pages' ? route('cms.pages') : route('cms.section', $section)) }}">Back to {{ $section === 'banners' ? 'website images' : $section }}</a>
     <h1>{{ $item->exists ? 'Edit' : 'Add' }} {{ $record }}</h1>
     <form class="panel" method="post" enctype="multipart/form-data" action="{{ route('cms.save', [$section, $item->id]) }}">
         @csrf
@@ -75,10 +75,13 @@
 
             @if (in_array($section, ['categories', 'banners']))
                 <label>Display order <input type="number" name="sort_order" required min="0" max="65535" value="{{ old('sort_order', $item->sort_order ?? 0) }}"><small>Lower numbers appear first.</small></label>
-                <label class="full">Image
+                <label class="full">{{ $section === 'categories' ? 'Category image' : 'Image' }}
                     @if ($imageUrl)<img class="preview" src="{{ $imageUrl }}" alt="Current image">@endif
                     <input type="file" name="image" accept="image/jpeg,image/png,image/webp" @required($section === 'banners' && ! $imageUrl)>
                     <small>JPG, PNG or WebP, up to 2 MB.</small>
+                    @if ($section === 'banners' && $item->placement === 'site-icon')
+                        <small>Use a square image for the browser tab.</small>
+                    @endif
                 </label>
             @endif
 

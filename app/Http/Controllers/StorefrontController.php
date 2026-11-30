@@ -30,9 +30,7 @@ class StorefrontController extends Controller
             ->withAvg(['reviews as approved_rating' => fn ($query) => $query->where('status', 'approved')], 'rating')
             ->orderByDesc('is_featured')->latest()->orderByDesc('id')->get();
 
-        $banners = Banner::query()->where('status', 'active')
-            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+        $banners = Banner::query()->published()
             ->orderBy('sort_order')->orderBy('id')->get();
 
         $pages = Page::query()->where('status', 'published')

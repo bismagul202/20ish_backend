@@ -28,6 +28,7 @@ class CmsController extends Controller
     public const BANNER_PLACEMENTS = [
         'homepage' => 'Homepage hero',
         'site-logo' => 'Website logo',
+        'site-icon' => 'Browser tab icon',
         'promotion' => 'Promotion',
         'seasonal' => 'Seasonal edit',
         'seasonal-secondary' => 'Seasonal secondary image',
@@ -113,13 +114,25 @@ class CmsController extends Controller
             ->when($search !== '', fn ($query) => $query->whereLike($title, '%'.$search.'%'))
             ->latest('id')->paginate(25)->withQueryString();
 
-        return view('cms.index', compact('section', 'items', 'title', 'search'));
+        $publishedImages = $section === 'banners'
+            ? Banner::query()->published()->orderBy('sort_order')->orderBy('id')->get()
+                ->groupBy(fn (Banner $banner): string => $banner->placement === 'hero' ? 'homepage' : $banner->placement)
+            : collect();
+
+        return view('cms.index', compact('section', 'items', 'title', 'search', 'publishedImages'));
     }
 
     public function edit(Request $request, string $section, ?int $id = null): View
     {
         $item = $this->item($section, $id);
         $preset = $request->string('preset')->toString();
+        if ($section === 'banners' && $id === null && isset(self::BANNER_PLACEMENTS[$preset])) {
+            $banners = Banner::query()->whereIn('placement', $preset === 'homepage' ? ['homepage', 'hero'] : [$preset])
+                ->orderBy('sort_order')->orderBy('id');
+            $item = (clone $banners)->published()->first() ?? $banners->first() ?? $item->fill([
+                'placement' => $preset, 'title' => self::BANNER_PLACEMENTS[$preset], 'status' => 'active',
+            ]);
+        }
         if ($section === 'pages' && $id === null && isset(CmsPageIndexController::BUILT_IN[$preset]) && $preset !== 'shop') {
             $existing = Page::query()->where('slug', $preset)->first();
             $item = $existing ?? $item->fill([
@@ -399,7 +412,7 @@ class CmsController extends Controller
         }
 
         if (preg_match('~^cms/([A-Za-z0-9]{40}\.(?:jpe?g|png|webp))$~i', $path, $match)) {
-            return route('cms.media', ['file' => $match[1]]);
+            return route('cms.media', ['file' => $match[1]], absolute: false);
         }
 
         return str_starts_with($path, 'https://') ? $path : Storage::disk('public')->url($path);

@@ -53,7 +53,7 @@
                 @endforeach
                 <span class="nav-group">Website</span>
                 @foreach (['pages', 'banners'] as $menu)
-                    <a href="{{ ($menu === 'pages' ? route('cms.pages') : route('cms.section', $menu)) }}" @if (($section ?? '') === $menu) aria-current="page" @endif>{{ ucfirst($menu) }}</a>
+                    <a href="{{ ($menu === 'pages' ? route('cms.pages') : route('cms.section', $menu)) }}" @if (($section ?? '') === $menu) aria-current="page" @endif>{{ $menu === 'banners' ? 'Website images' : 'Pages' }}</a>
                 @endforeach
                 <a href="{{ route('cms.copy') }}" @if (request()->routeIs('cms.copy')) aria-current="page" @endif>20ISH content</a>
                 <a href="{{ route('cms.contact.index') }}" @if (request()->routeIs('cms.contact.*')) aria-current="page" @endif>Contact inbox</a>

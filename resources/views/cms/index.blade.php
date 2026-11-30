@@ -1,11 +1,38 @@
 @extends('cms.layout')
-@section('title', ucfirst($section))
+@section('title', $section === 'banners' ? 'Website images' : ucfirst($section))
 @section('content')
     @php($canDelete = in_array($section, ['products', 'categories'], true))
     <header class="catalogue-heading">
-        <h1>{{ ucfirst($section) }}</h1>
+        <h1>{{ $section === 'banners' ? 'Website images' : ucfirst($section) }}</h1>
         <a class="button" href="{{ route('cms.edit', $section) }}"><span aria-hidden="true">＋</span> Add {{ \Illuminate\Support\Str::singular($section) }}</a>
     </header>
+    @if ($section === 'banners')
+        <section class="panel" aria-labelledby="image-placements">
+            <h2 id="image-placements">Storefront image placements</h2>
+            <div class="scroll">
+                <table class="catalogue-table">
+                    <thead><tr><th scope="col">Placement</th><th scope="col">Published image</th><th scope="col">Action</th></tr></thead>
+                    <tbody>
+                        @foreach (\App\Http\Controllers\CmsController::BANNER_PLACEMENTS as $placement => $label)
+                            @continue(in_array($placement, ['seasonal', 'seasonal-secondary', 'budget-5', 'budget-20'], true))
+                            @php($banner = $publishedImages->get($placement)?->first())
+                            <tr>
+                                <th scope="row">{{ $label }}</th>
+                                <td>
+                                    @if ($banner)
+                                        <img class="catalogue-thumbnail" src="{{ \App\Http\Controllers\CmsController::imageUrl($banner->image_path) }}" width="42" height="42" loading="lazy" alt="{{ $banner->title }}">
+                                    @else
+                                        <span class="muted">No published upload</span>
+                                    @endif
+                                </td>
+                                <td><a href="{{ route('cms.edit', ['section' => 'banners', 'preset' => $placement]) }}" aria-label="Manage {{ $label }}">Manage</a></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
     <div class="panel catalogue-panel">
     <div class="toolbar catalogue-toolbar">
         <form class="search" action="{{ route('cms.section', $section) }}">
