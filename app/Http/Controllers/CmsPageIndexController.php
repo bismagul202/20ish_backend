@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BuilderRevision;
 use App\Models\Category;
+use App\Models\HomepageLayout;
 use App\Models\Page;
 use App\Models\Product;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -15,8 +19,11 @@ class CmsPageIndexController extends Controller
     public const BUILT_IN = [
         'homepage' => ['Home', '/'],
         'shop' => ['Shop', '/shop'],
+        'new-in' => ['New In', '/shop?sort=new'],
+        'checkout' => ['Checkout', '/checkout'],
         'about' => ['About', '/about'],
         'contact' => ['Contact', '/contact'],
+        'partner-with-us' => ['Partner with Us', '/partner-with-us'],
         'faq' => ['FAQs', '/faq'],
         'shipping' => ['Shipping', '/shipping'],
         'returns' => ['Returns', '/returns'],
@@ -35,38 +42,64 @@ class CmsPageIndexController extends Controller
         $page = LengthAwarePaginator::resolveCurrentPage();
         $perPage = 20;
         $pages = Page::query()->orderBy('title')->get()->keyBy('slug');
-        $categories = Category::query()->orderBy('name')->get(['id', 'name', 'parent_id', 'slug', 'status', 'updated_at']);
-        $visibleCategories = Category::visibleCategories()->keyBy('id');
-        $products = Product::query()->orderBy('name')->get(['id', 'name', 'slug', 'category_id', 'status', 'updated_at']);
+        $catalogueAccess = $request->user()->can('manage-cms-products');
+        $categories = $catalogueAccess ? Category::query()->orderBy('name')->get(['id', 'name', 'parent_id', 'slug', 'status', 'updated_at']) : collect();
+        $activeCategories = Category::visibleCategories();
+        $visibleCategories = $activeCategories->keyBy('id');
+        $upcomingCategories = Category::upcomingCategories($activeCategories)->keyBy('id');
+        $products = $catalogueAccess ? Product::query()->orderBy('name')->get(['id', 'name', 'slug', 'category_id', 'status', 'updated_at']) : collect();
 
-        $builtIn = collect(self::BUILT_IN)->map(function (array $route, string $slug) use ($pages): array {
+        $homepage = HomepageLayout::query()->find(1);
+        $lastEdits = BuilderRevision::query()
+            ->whereIn('subject', $pages->map(fn (Page $page): string => 'page:'.$page->id)->values())
+            ->selectRaw('subject, MAX(created_at) as edited_at')->groupBy('subject')->pluck('edited_at', 'subject');
+        $builderEdit = fn (Page $page) => isset($lastEdits['page:'.$page->id])
+            ? Carbon::parse($lastEdits['page:'.$page->id]) : $page->updated_at;
+        $builtIn = collect(self::BUILT_IN)->map(function (array $route, string $slug) use ($pages, $homepage, $builderEdit): array {
             $page = $pages->get($slug);
             $hasLiveContent = $this->isPublished($page);
-            $contentEditor = $slug === 'shop' ? null : route('cms.edit', $page
-                ? ['pages', $page->id]
-                : ['pages', 'preset' => $slug]);
 
             return [
-                'title' => $hasLiveContent && $slug !== 'shop' ? $page->title : $route[0],
+                'title' => $hasLiveContent ? $page->title : $route[0],
                 'path' => $route[1], 'type' => 'Built-in', 'status' => 'Published',
-                'updated' => $page?->updated_at,
-                'edit' => route('cms.copy', ['group' => $slug]),
-                'contentEdit' => $contentEditor,
+                'template' => match ($slug) {
+                    'homepage' => 'Homepage', 'shop', 'new-in' => 'Catalogue', 'checkout' => 'Checkout',
+                    'faq', 'shipping', 'returns' => 'Help page',
+                    'our-handmade-story', 'personalisation', 'wedding-nikah' => 'Collection guide',
+                    default => 'Content page',
+                },
+                'updated' => $slug === 'homepage' ? $homepage?->updated_at : ($page ? $builderEdit($page) : null),
+                'edit' => match ($slug) {
+                    'homepage' => route('cms.builder.edit', 'homepage'),
+                    default => route('cms.builder.edit', $slug),
+                },
+                'preview' => match ($slug) {
+                    'homepage' => '/?preview=homepage',
+                    default => PageBuilderController::previewPath($slug),
+                },
+                'wording' => route('cms.copy', ['group' => $slug]),
             ];
         })->values();
 
         $custom = $pages->except(array_merge(
-            array_diff(array_keys(self::BUILT_IN), ['shop']),
+            array_keys(self::BUILT_IN),
             ['site-announcement', 'site-footer'],
         ))->map(fn (Page $item): array => [
             'title' => $item->title, 'path' => '/pages/'.$item->slug, 'type' => 'Custom page',
             'status' => $this->isPublished($item) ? 'Published' : ucfirst($item->status === 'published' ? 'unpublished' : $item->status),
-            'updated' => $item->updated_at, 'edit' => route('cms.edit', ['pages', $item->id]),
+            'updated' => $builderEdit($item), 'edit' => route('cms.builder.edit', $item->slug),
+            'template' => $item->layout === 'wide' ? 'Wide' : 'Standard',
+            'preview' => '/pages/'.$item->slug.'?preview=builder', 'record' => $item,
         ]);
 
         $categoryRows = $categories->map(fn (Category $item): array => [
             'title' => $item->name, 'path' => '/categories/'.$item->slug, 'type' => 'Category',
-            'status' => $visibleCategories->has($item->id) ? 'Published' : ($item->status === 'draft' ? 'Draft' : 'Hidden'),
+            'status' => match (true) {
+                $visibleCategories->has($item->id) => 'Published',
+                $upcomingCategories->has($item->id) => 'Coming Soon',
+                $item->status === 'draft' => 'Draft',
+                default => 'Hidden',
+            },
             'updated' => $item->updated_at, 'edit' => route('cms.edit', ['categories', $item->id]),
         ]);
         $productRows = $products->map(fn (Product $item): array => [
@@ -86,6 +119,13 @@ class CmsPageIndexController extends Controller
         ]);
 
         return view('cms.pages', compact('items', 'search', 'type', 'status'));
+    }
+
+    public function preview(Page $page): JsonResponse
+    {
+        return response()->json(StorefrontController::pageData($page))
+            ->header('Cache-Control', 'private, no-store')
+            ->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
     private function isPublished(?Page $page): bool

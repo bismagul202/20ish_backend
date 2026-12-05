@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\BusinessEmail;
 use App\Models\Category;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +61,7 @@ class CheckoutTest extends TestCase
         $this->postJson('/api/checkout', $data)->assertExactJson($result);
         $this->postJson('/api/checkout', array_replace($data, ['customer_email' => 'another@example.test']))->assertConflict();
         $order = Order::query()->where('checkout_token', $data['token'])->sole();
+        $this->assertSame(['order'], BusinessEmail::query()->where('reference', $order->order_number)->pluck('template')->all());
         $this->assertSame(2, $order->items()->sole()->quantity);
         $this->assertSame('12.50', $order->items()->sole()->unit_price);
         $this->assertSame(3, $order->items()->sole()->productVariant->inventory->available_quantity);
@@ -76,12 +79,34 @@ class CheckoutTest extends TestCase
         $this->patch($statusUrl, ['status' => 'paid'])->assertSessionHasErrors('status');
         $this->patch($statusUrl, ['status' => 'in_progress'])->assertRedirect();
         $this->get('/admin/orders')->assertOk()->assertSee('In progress');
+        $ship = '/admin/orders/'.$order->id.'/shipments';
+        $tracking = ['courier_name' => 'Example courier', 'tracking_number' => 'TEST-20'];
+        $this->post($ship, $tracking)->assertRedirect();
+        $this->post($ship, $tracking)->assertRedirect();
+        $this->assertSame(1, $order->shipments()->count());
+        $this->post('/admin/orders/'.$order->id.'/email-summary')->assertRedirect();
         $this->patch($statusUrl, ['status' => 'delivered'])->assertRedirect();
         $this->get('/admin')->assertOk()->assertSee('Delivered');
         $this->getJson('/api/checkout/'.$data['token'])->assertJsonPath('status', 'delivered')->assertJsonPath('paymentStatus', 'pending');
         $this->post('/admin/orders/'.$order->id.'/cash-received')->assertRedirect();
         $this->getJson('/api/checkout/'.$data['token'])->assertJsonPath('paymentStatus', 'paid');
         $this->assertSame('paid', $order->payments()->sole()->status);
+        $templates = BusinessEmail::query()->where('reference', $order->order_number)->orderBy('id')->pluck('template')->all();
+        $this->assertSame(['order', 'status', 'shipping', 'order-summary', 'status', 'payment'], $templates);
+    }
+
+    public function test_checkout_rejects_products_below_a_coming_soon_parent(): void
+    {
+        $data = $this->checkoutData();
+        $product = Product::query()->where('slug', $data['items'][0]['slug'])->sole();
+        $parent = Category::query()->create(['name' => 'Future range', 'slug' => 'future-'.Str::lower(Str::random(12)), 'status' => 'coming_soon']);
+        $product->category->update(['parent_id' => $parent->id]);
+
+        $this->postJson('/api/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('items');
+        $this->assertDatabaseMissing('orders', ['checkout_token' => $data['token']]);
+
+        $parent->update(['status' => 'active']);
+        $this->postJson('/api/checkout', $data)->assertOk();
     }
 
     public function test_stripe_payment_requires_a_verified_session_and_is_idempotent(): void
@@ -109,12 +134,15 @@ class CheckoutTest extends TestCase
         $this->stripeEvent('checkout.session.completed', $session, false)->assertBadRequest();
         $this->stripeEvent('checkout.session.completed', array_replace($session, ['amount_total' => 1]))->assertOk();
         $this->getJson('/api/checkout/'.$data['token'])->assertJsonPath('paymentStatus', 'pending');
+        $order = Order::query()->where('checkout_token', $data['token'])->sole();
+        $this->assertDatabaseMissing('business_emails', ['reference' => $order->order_number]);
         $this->stripeEvent('checkout.session.completed', $session)->assertOk();
         $this->stripeEvent('checkout.session.completed', $session)->assertOk();
         $this->getJson('/api/checkout/'.$data['token'])->assertJsonPath('status', 'confirmed')
             ->assertJsonPath('paymentStatus', 'paid')->assertJsonPath('paymentUrl', null);
         $order = Order::query()->where('checkout_token', $data['token'])->sole();
         $this->assertSame(3, $order->items()->sole()->productVariant->inventory->available_quantity);
+        $this->assertSame(['order', 'payment'], BusinessEmail::query()->where('reference', $order->order_number)->orderBy('id')->pluck('template')->all());
     }
 
     public function test_cancelling_stripe_payment_releases_stock_once(): void

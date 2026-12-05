@@ -6,6 +6,8 @@ use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\WebsiteProfile;
+use App\Services\BusinessEmailService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -52,6 +54,7 @@ class CheckoutController extends Controller
         $lookup = Order::query()->where('checkout_token', $token);
         $order = $lookup->first();
         if (! $order) {
+            WebsiteProfile::assertStorefrontAvailable();
             try {
                 $order = DB::transaction(fn (): Order => $this->createOrder($data, $token, $fingerprint));
             } catch (UniqueConstraintViolationException $exception) {
@@ -152,6 +155,9 @@ class CheckoutController extends Controller
             if ($type === 'checkout.session.completed' && ($session['payment_status'] ?? null) === 'paid') {
                 $payment->update(['status' => 'paid', 'paid_at' => now()]);
                 $order->update(['status' => 'confirmed', 'payment_status' => 'paid']);
+                $mail = app(BusinessEmailService::class);
+                $mail->order($order, 'order');
+                $mail->order($order, 'payment');
             }
             if ($type === 'checkout.session.expired') {
                 foreach ($payment->metadata['reserved_stock'] ?? [] as $inventoryId => $quantity) {
@@ -171,7 +177,7 @@ class CheckoutController extends Controller
         $delivery = $this->deliveryPence();
         abort_unless($delivery === (int) $data['delivery_pence'], 409, 'Delivery pricing changed. Reload checkout for the current total.');
 
-        $visibleCategories = Category::visibleCategories()->modelKeys();
+        $visibleCategories = Category::visibleCategories(lock: true)->modelKeys();
         $products = Product::query()->where('status', 'active')->whereIn('category_id', $visibleCategories)
             ->whereIn('slug', array_column($data['items'], 'slug'))
             ->with(['variants' => fn ($query) => $query->where('is_active', true)])
@@ -184,7 +190,7 @@ class CheckoutController extends Controller
             $product = $products->get($item['slug']);
             $variantId = $item['variant_id'] ?? null;
             $variant = $variantId !== null ? $product?->variants->find($variantId) : null;
-            if (! $product || ($variantId !== null && ! $variant) || ($variantId === null && $product->variants->isNotEmpty())) {
+            if (! $product || ($variantId !== null && ! $variant) || ($variantId === null && ($product->requiresOptions() || $product->variants->isNotEmpty()))) {
                 throw ValidationException::withMessages(['items' => 'An item or option is unavailable. Update your bag.']);
             }
 
@@ -255,6 +261,10 @@ class CheckoutController extends Controller
             'transaction_reference' => $session['id'] ?? null,
             'metadata' => $online ? ['checkout_url' => $session['url'], 'reserved_stock' => $reserved] : null,
         ]);
+
+        if (! $online) {
+            app(BusinessEmailService::class)->order($order, 'order');
+        }
 
         return $order;
     }

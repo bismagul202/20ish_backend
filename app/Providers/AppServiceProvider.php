@@ -30,7 +30,23 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme($publicScheme);
         }
 
-        Gate::define('manage-cms', fn (User $user): bool => $user->roles()
-            ->where('slug', 'admin')->exists());
+        $roles = [
+            'manage-cms-content' => 'content-manager',
+            'manage-cms-products' => 'product-manager',
+            'manage-cms-orders' => 'order-manager',
+        ];
+        $hasRole = fn (User $user, array $slugs): bool => $user->loadMissing('roles')->roles
+            ->contains(fn ($role): bool => in_array($role->slug, $slugs, true));
+
+        Gate::define('manage-cms-staff', fn (User $user): bool => $hasRole($user, ['admin']));
+        Gate::define('manage-cms', fn (User $user): bool => $hasRole($user, ['admin', ...array_values($roles)]));
+        foreach ($roles as $ability => $slug) {
+            Gate::define($ability, fn (User $user): bool => $hasRole($user, ['admin', $slug]));
+        }
+        Gate::define('manage-cms-section', fn (User $user, string $section): bool => match ($section) {
+            'products', 'categories' => $user->can('manage-cms-products'),
+            'pages', 'banners' => $user->can('manage-cms-content'),
+            default => false,
+        });
     }
 }

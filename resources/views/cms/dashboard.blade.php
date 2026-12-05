@@ -13,6 +13,51 @@
         </div>
     </header>
 
+    <section class="catalogue-overview" aria-labelledby="sales-heading">
+        <div class="dashboard-data-bar">
+            <h2 id="sales-heading">Store performance</h2>
+            <form class="search" method="get" action="{{ route('cms.index') }}">
+                <label>Reporting period
+                    <select name="days">
+                        @foreach ([7, 30, 90] as $period)
+                            <option value="{{ $period }}" @selected($days === $period)>Last {{ $period }} days</option>
+                        @endforeach
+                    </select>
+                </label>
+                <button class="quiet">Apply</button>
+            </form>
+        </div>
+        <div class="dashboard-metrics">
+            @foreach ($metrics as $label => $value)
+                <div class="panel metric">
+                    <span class="metric-heading">{{ $label }}</span>
+                    <strong>{{ is_int($value) ? number_format($value) : $value }}</strong>
+                </div>
+            @endforeach
+        </div>
+        <div class="panel sales-chart">
+            <h3>Paid revenue by day</h3>
+            @if ($trend->max() > 0)
+                <div class="sales-bars" aria-hidden="true">
+                    @foreach ($trend as $date => $amount)
+                        <div class="sales-bar" style="--bar-height: {{ 100 * $amount / $trend->max() }}%" title="{{ $date }} · £{{ number_format($amount, 2) }}"></div>
+                    @endforeach
+                </div>
+                <div class="sales-range" aria-hidden="true"><span>{{ $trend->keys()->first() }}</span><span>{{ $trend->keys()->last() }}</span></div>
+                <details>
+                    <summary>View daily values</summary>
+                    <dl class="sales-values">
+                        @foreach ($trend as $date => $amount)
+                            <div><dt>{{ $date }}</dt><dd>£{{ number_format($amount, 2) }}</dd></div>
+                        @endforeach
+                    </dl>
+                </details>
+            @else
+                <p class="muted">No payments were received during this period.</p>
+            @endif
+        </div>
+    </section>
+
     <section class="panel" aria-labelledby="recent-orders-heading">
         <h2 id="recent-orders-heading">Recent orders</h2>
         @if ($recentOrders->isEmpty())
@@ -37,6 +82,26 @@
             </div>
         @endif
     </section>
+
+    <div class="dashboard-panels">
+        <section class="panel" aria-labelledby="low-stock">
+            <h2 id="low-stock">Low-stock products</h2>
+            @forelse ($lowStock as $product)
+                <p><a href="{{ route('cms.edit', ['products', $product->id]) }}">{{ $product->name }}</a>
+                    <span class="muted"> · {{ (int) $product->inventory_sum_available_quantity }} units across variants</span></p>
+            @empty
+                <p class="muted">No active products have a variant at its reorder level.</p>
+            @endforelse
+        </section>
+        <section class="panel" aria-labelledby="recent-activity">
+            <h2 id="recent-activity">Recent activity</h2>
+            @forelse ($recentActivities as $activity)
+                <p>{{ $activity->description }}<br><small>{{ $activity->actor?->name ?? 'System' }} · {{ $activity->created_at->format('d M Y H:i') }} UTC</small></p>
+            @empty
+                <p class="muted">No activity in this period.</p>
+            @endforelse
+        </section>
+    </div>
 
     <section class="catalogue-overview" aria-labelledby="catalogue-heading">
         <div class="dashboard-data-bar">
@@ -82,10 +147,8 @@
             <h2 id="quick-heading">Quick actions</h2>
             @foreach ([
                 ['Create a category', 'Organise the catalogue', route('cms.edit', 'categories')],
-                ['Add a product', 'Upload product photos and set the price', route('cms.edit', 'products')],
-                ['Change website logo', 'Upload the logo for the storefront header and footer', route('cms.edit', ['section' => 'banners', 'preset' => 'site-logo'])],
-                ['Change browser tab icon', 'Upload a square icon for the storefront', route('cms.edit', ['section' => 'banners', 'preset' => 'site-icon'])],
-                ['Manage website images', 'Change homepage banners and page images', route('cms.section', 'banners')],
+                ['Add a banner', 'Upload campaign artwork', route('cms.edit', 'banners')],
+                ['Build homepage', 'Arrange, preview and publish sections', route('cms.homepage.edit')],
                 ['Manage pages', 'Edit website content and metadata', route('cms.pages')],
                 ['Edit 20ISH content', 'Update headings and labels', route('cms.copy')],
                 ['Contact inbox', 'Read customer enquiries', route('cms.contact.index')],

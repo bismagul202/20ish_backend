@@ -41,6 +41,23 @@
                 @endif
             </section>
         </div>
+        @if ($order->canUpdateFulfillment())
+            <form method="post" action="{{ route('cms.orders.email-summary', $order) }}" class="photo-actions">
+                @csrf
+                <button class="quiet">Queue customer order summary</button>
+            </form>
+        @endif
+        @if (in_array($order->status, ['confirmed', 'in_progress'], true))
+            <details class="panel">
+                <summary><strong>Record shipment dispatch</strong></summary>
+                <form method="post" action="{{ route('cms.orders.ship', $order) }}" class="fields">
+                    @csrf
+                    <label>Courier <input name="courier_name" maxlength="100" required></label>
+                    <label>Tracking number <input name="tracking_number" maxlength="100" required></label>
+                    <div><button>Record dispatch and queue notice</button></div>
+                </form>
+            </details>
+        @endif
         <div class="scroll">
             <table>
                 <thead><tr><th>Item</th><th>SKU</th><th>Quantity</th><th>Unit price</th></tr></thead>

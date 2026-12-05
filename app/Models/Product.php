@@ -20,9 +20,12 @@ use Illuminate\Support\Facades\Validator;
     'meta_title',
     'meta_description',
     'short_description',
+    'option_style',
+    'details',
     'purchase_cost',
     'selling_price',
     'compare_at_price',
+    'tags',
     'is_featured',
     'is_new_arrival',
     'is_bestseller',
@@ -31,6 +34,25 @@ use Illuminate\Support\Facades\Validator;
 class Product extends Model
 {
     use SoftDeletes;
+
+    public const OPTION_STYLES = [
+        'simple' => ['Simple product', []],
+        'design' => ['Design selection', ['design']],
+        'colour' => ['Colour palette', ['color']],
+        'colour_size' => ['Colour palette and sizes', ['color', 'size']],
+        'design_colour' => ['Design selection and colour palette', ['design', 'color']],
+        'variant_list' => ['Custom variant list', []],
+    ];
+
+    public const DETAIL_FIELDS = [
+        'highlights' => 'Key features', 'material' => 'Material or fabric', 'measurements' => 'Dimensions or size guide',
+        'care' => 'Care instructions', 'contents' => 'What’s included', 'personalisation' => 'Personalisation information',
+    ];
+
+    public function requiresOptions(): bool
+    {
+        return $this->option_style !== null && $this->option_style !== 'simple';
+    }
 
     protected static function booted(): void
     {
@@ -48,6 +70,8 @@ class Product extends Model
             'purchase_cost' => 'decimal:2',
             'selling_price' => 'decimal:2',
             'compare_at_price' => 'decimal:2',
+            'tags' => 'array',
+            'details' => 'array',
             'is_featured' => 'boolean',
             'is_new_arrival' => 'boolean',
             'is_bestseller' => 'boolean',

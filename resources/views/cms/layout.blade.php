@@ -34,9 +34,11 @@
         .photo-actions button{font-size:12px;min-height:30px;padding:4px 8px}
         @media(max-width:550px){.fields{grid-template-columns:1fr}.bar .wrap{align-items:flex-start}.bar nav{order:3;width:100%}main{padding-top:25px}}
     </style>
+    <link rel="icon" href="/storefront-favicon.ico">
     <link rel="stylesheet" href="{{ asset('cms-dashboard.css') }}">
+    <link rel="stylesheet" href="{{ asset('cms-page-builder.css') }}">
 </head>
-<body @class(['owner-shell' => auth()->check()])>
+<body @class(['owner-shell' => auth()->check(), 'builder-shell' => trim($__env->yieldContent('builder-shell')) === 'yes'])>
 @auth
     <div class="admin-shell" id="admin-shell">
         <aside class="admin-sidebar" id="admin-navigation">
@@ -45,33 +47,109 @@
                 <span>20ISH<small>Admin dashboard</small></span>
             </a>
             <nav aria-label="Admin navigation">
-                <a href="{{ route('cms.index') }}" @if (request()->routeIs('cms.index')) aria-current="page" @endif>Overview</a>
-                <a href="{{ route('cms.orders.index') }}" @if (request()->routeIs('cms.orders.*')) aria-current="page" @endif>Orders</a>
-                <span class="nav-group">Catalogue</span>
-                @foreach (['products', 'categories'] as $menu)
-                    <a href="{{ ($menu === 'pages' ? route('cms.pages') : route('cms.section', $menu)) }}" @if (($section ?? '') === $menu) aria-current="page" @endif>{{ ucfirst($menu) }}</a>
-                @endforeach
-                <span class="nav-group">Website</span>
-                @foreach (['pages', 'banners'] as $menu)
-                    <a href="{{ ($menu === 'pages' ? route('cms.pages') : route('cms.section', $menu)) }}" @if (($section ?? '') === $menu) aria-current="page" @endif>{{ $menu === 'banners' ? 'Website images' : 'Pages' }}</a>
-                @endforeach
-                <a href="{{ route('cms.copy') }}" @if (request()->routeIs('cms.copy')) aria-current="page" @endif>20ISH content</a>
-                <a href="{{ route('cms.contact.index') }}" @if (request()->routeIs('cms.contact.*')) aria-current="page" @endif>Contact inbox</a>
+                <a href="{{ route('cms.index') }}" @if (request()->routeIs('cms.index')) aria-current="page" @endif>Dashboard</a>
+                @can('manage-cms-content')
+                    <details class="admin-navigation-group" open>
+                        <summary>Content management</summary>
+                        <div>
+                            <a href="{{ route('cms.homepage.edit') }}" @if (request()->routeIs('cms.homepage.*')) aria-current="page" @endif>Homepage builder</a>
+                            <a href="{{ route('cms.pages') }}" @if (request()->routeIs('cms.pages') || ($section ?? '') === 'pages') aria-current="page" @endif>Pages</a>
+                            <a href="{{ route('cms.section', 'banners') }}" @if (($section ?? '') === 'banners') aria-current="page" @endif>Banners</a>
+                            <a href="{{ route('cms.copy') }}" @if (request()->routeIs('cms.copy')) aria-current="page" @endif>Storefront text</a>
+                            <a href="{{ route('cms.media.index') }}" @if (request()->routeIs('cms.media.*')) aria-current="page" @endif>Media Library</a>
+                            <a href="{{ route('cms.editorial.index', 'faqs') }}">FAQs</a>
+                            <a href="{{ route('cms.editorial.index', 'testimonials') }}">Testimonials</a>
+                            <a href="{{ route('cms.newsletter.index') }}" @if (request()->routeIs('cms.newsletter.*')) aria-current="page" @endif>Newsletter</a>
+                            <a href="{{ route('cms.contact.index') }}" @if (request()->routeIs('cms.contact.*')) aria-current="page" @endif>Contact inbox</a>
+                        </div>
+                    </details>
+                @endcan
+                @canany(['manage-cms-products', 'manage-cms-orders'])
+                    <details class="admin-navigation-group" open>
+                        <summary>Store management</summary>
+                        <div>
+                            @can('manage-cms-products')
+                                @foreach (['products', 'categories'] as $menu)
+                                    <a href="{{ route('cms.section', $menu) }}" @if (($section ?? '') === $menu) aria-current="page" @endif>{{ ucfirst($menu) }}</a>
+                                @endforeach
+                            @endcan
+                            @can('manage-cms-orders')
+                                <a href="{{ route('cms.orders.index') }}" @if (request()->routeIs('cms.orders.*')) aria-current="page" @endif>Orders</a>
+                            @endcan
+                        </div>
+                    </details>
+                @endcanany
+                @canany(['manage-cms-content', 'manage-cms-staff'])
+                    <details class="admin-navigation-group" open>
+                        <summary>Administration</summary>
+                        <div>
+                            @can('manage-cms-content')
+                                <a href="{{ route('cms.metadata.edit') }}" @if (request()->routeIs('cms.metadata.*')) aria-current="page" @endif>SEO</a>
+                                <a href="{{ route('cms.website.edit') }}" @if (request()->routeIs('cms.website.*')) aria-current="page" @endif>Website settings</a>
+                            @endcan
+                            @can('manage-cms-staff')
+                                <a href="{{ route('cms.staff.index') }}" @if (request()->routeIs('cms.staff.*')) aria-current="page" @endif>Users &amp; roles</a>
+                            @endcan
+                        </div>
+                    </details>
+                @endcanany
             </nav>
-            <div class="sidebar-account">
-                <span class="account-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
-                <span class="account-name">{{ auth()->user()->name }}<small>Owner access</small></span>
-                <form method="post" action="{{ route('cms.logout') }}">@csrf<button class="sidebar-signout">Sign out</button></form>
-            </div>
         </aside>
         <div class="admin-workspace">
             <header class="admin-topbar">
                 <div class="topbar-start">
-                    <button id="sidebar-toggle" type="button" class="sidebar-toggle" aria-controls="admin-navigation">Menu</button>
+                    <button id="sidebar-toggle" type="button" class="sidebar-toggle" aria-controls="admin-navigation" aria-expanded="false">Menu</button>
                     <nav class="breadcrumbs" aria-label="Breadcrumb">
-                        <a href="{{ route('cms.index') }}">20ISH</a><span aria-hidden="true">/</span><span>@yield('title')</span>
+                        @if (request()->routeIs('cms.index'))
+                            <span aria-current="page">Dashboard</span>
+                        @else
+                            <a href="{{ route('cms.index') }}">Dashboard</a>
+                            <span aria-hidden="true">/</span>
+                            <span aria-current="page">@yield('title')</span>
+                        @endif
                     </nav>
                 </div>
+                @php
+                    [$searchTarget, $searchLabel] = match (true) {
+                        request()->routeIs('cms.orders.*') => [route('cms.orders.index'), 'orders'],
+                        request()->routeIs('cms.section', 'cms.edit') && ($section ?? '') === 'products' => [route('cms.section', 'products'), 'products'],
+                        auth()->user()->can('manage-cms-content') => [route('cms.pages'), 'pages'],
+                        auth()->user()->can('manage-cms-products') => [route('cms.section', 'products'), 'products'],
+                        default => [route('cms.orders.index'), 'orders'],
+                    };
+                    $searchValue = url()->current() === $searchTarget ? request()->string('q')->limit(100)->toString() : '';
+                @endphp
+                <form class="search admin-search" action="{{ $searchTarget }}" role="search">
+                    <input name="q" value="{{ $searchValue }}" type="search" maxlength="100" aria-label="Search {{ $searchLabel }}" placeholder="Search {{ $searchLabel }}">
+                    <button class="quiet">Search</button>
+                </form>
+                @can('manage-cms-staff')
+                    @php($notifications = \App\Models\ActivityLog::query()->latest('id')->limit(4)->get())
+                    <details class="admin-notifications">
+                        <summary>Activity</summary>
+                        <div class="panel">
+                            @forelse ($notifications as $notification)
+                                <p>{{ $notification->description }}<br><small>{{ $notification->created_at->format('d M H:i') }} UTC</small></p>
+                            @empty
+                                <p class="muted">No recent activity.</p>
+                            @endforelse
+                            <a href="{{ route('cms.index') }}#recent-activity">View dashboard activity</a>
+                        </div>
+                    </details>
+                @endcan
+                <details class="admin-profile">
+                    <summary>
+                        <span class="account-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
+                        <span class="account-name">{{ auth()->user()->name }}</span>
+                    </summary>
+                    <div class="panel">
+                        <p>{{ auth()->user()->roles->pluck('name')->join(', ') }}</p>
+                        <form method="post" action="{{ route('cms.logout') }}">
+                            @csrf
+                            <button class="quiet">Sign out</button>
+                        </form>
+                    </div>
+                </details>
             </header>
 @endauth
 <main class="wrap" id="main-content">
@@ -92,6 +170,13 @@
             const open = mobile.matches ? shell.classList.contains('sidebar-open') : !shell.classList.contains('sidebar-collapsed');
             toggle.setAttribute('aria-expanded', String(open));
         }
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && mobile.matches && shell.classList.contains('sidebar-open')) {
+                shell.classList.remove('sidebar-open');
+                updateMenu();
+                toggle.focus();
+            }
+        });
         toggle.addEventListener('click', () => {
             shell.classList.toggle(mobile.matches ? 'sidebar-open' : 'sidebar-collapsed');
             updateMenu();

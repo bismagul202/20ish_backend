@@ -6,7 +6,10 @@
             <h1>20ISH pages</h1>
             <p class="muted">Find a page on 20ISH and open its content editor.</p>
         </div>
-        <a class="button" href="{{ route('cms.edit', 'pages') }}">Add page</a>
+        <div class="photo-actions">
+            <a class="button quiet" href="{{ route('cms.reusable.index') }}">Reusable sections</a>
+            <a class="button" href="{{ route('cms.builder.edit') }}">Create page</a>
+        </div>
     </header>
     <section class="panel pages-panel" aria-labelledby="all-pages">
         <div class="pages-table-heading">
@@ -21,7 +24,7 @@
                 </select>
                 <select name="status" aria-label="Publication status">
                     <option value="">All statuses</option>
-                    @foreach (['Published', 'Draft', 'Hidden', 'Unpublished'] as $option)
+                    @foreach (['Published', 'Coming Soon', 'Draft', 'Hidden', 'Unpublished'] as $option)
                         <option value="{{ $option }}" @selected($status === $option)>{{ $option }}</option>
                     @endforeach
                 </select>
@@ -30,29 +33,41 @@
         </div>
         <div class="scroll">
             <table class="pages-table">
-                <thead><tr><th scope="col">Page</th><th scope="col">URL</th><th scope="col">Status</th><th scope="col">Updated</th><th scope="col">Manage</th></tr></thead>
+                <thead><tr><th scope="col">Page</th><th scope="col">URL</th><th scope="col">Template</th><th scope="col">Status</th><th scope="col">Updated</th><th scope="col">Manage</th></tr></thead>
                 <tbody>
                     @forelse ($items as $row)
                         <tr>
                             <td><a class="page-row-title" href="{{ $row['edit'] }}">{{ $row['title'] }}</a><small>{{ $row['type'] }}</small></td>
                             <td>
-                                @if ($row['status'] === 'Published')
+                                @if (in_array($row['status'], ['Published', 'Coming Soon'], true))
                                     <a href="{{ rtrim(config('app.storefront_url'), '/').$row['path'] }}" target="_blank" rel="noopener">{{ $row['path'] }} <span aria-hidden="true">&nearr;</span></a>
                                 @else
                                     <span class="muted">{{ $row['path'] }}</span>
                                 @endif
                             </td>
+                            <td>{{ $row['template'] ?? $row['type'] }}</td>
                             <td><span @class(['pill', 'pill-live' => $row['status'] === 'Published'])>{{ $row['status'] }}</span></td>
                             <td class="muted">{{ $row['updated']?->format('d M Y') ?? '-' }}</td>
                             <td>
                                 <div class="page-row-actions">
-                                    <a href="{{ $row['edit'] }}">{{ $row['type'] === 'Built-in' ? 'Edit wording' : 'Edit' }}</a>
-                                    @if ($row['contentEdit'] ?? null)<a href="{{ $row['contentEdit'] }}">Page content</a>@endif
+                                    <a href="{{ $row['edit'] }}">Edit</a>
+                                    @if ($row['preview'] ?? null)<a href="{{ $row['preview'] }}" target="_blank" rel="noopener">Preview</a>@endif
+                                    @if ($row['path'] !== '/checkout' || isset($row['wording']))
+                                        <details>
+                                            <summary>More actions</summary>
+                                            @if ($row['path'] !== '/checkout')<a href="{{ route('cms.metadata.edit', ['path' => $row['path']]) }}">SEO</a>@endif
+                                            @if ($row['wording'] ?? null)<a href="{{ $row['wording'] }}">Edit wording</a>@endif
+                                            @if ($record = $row['record'] ?? null)
+                                                <form method="post" action="{{ route('cms.builder.duplicate', $record->slug) }}">@csrf<button class="quiet">Duplicate</button></form>
+                                                <a href="{{ route('cms.confirm-delete', ['pages', $record->id]) }}">Delete</a>
+                                            @endif
+                                        </details>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5">No pages match your filters. <a href="{{ route('cms.pages') }}">Clear filters</a></td></tr>
+                        <tr><td colspan="6">No pages match your filters. <a href="{{ route('cms.pages') }}">Clear filters</a></td></tr>
                     @endforelse
                 </tbody>
             </table>

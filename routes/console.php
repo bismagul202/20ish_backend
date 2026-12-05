@@ -1,12 +1,41 @@
 <?php
 
+use App\Http\Controllers\CmsPageIndexController;
+use App\Http\Controllers\HomepageBuilderController;
+use App\Http\Controllers\PageBuilderController;
+use App\Models\Page;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
+
+if (! config('business-email.enabled') && (config('business-email.partnership_notices_enabled') || config('business-email.support_notices_enabled'))) {
+    Schedule::command('business-email:queue --work')->everyMinute();
+}
+
+Artisan::command('cms:import-builder-content', function (): int {
+    $pages = app(PageBuilderController::class);
+    $homepage = app(HomepageBuilderController::class);
+    $changed = (int) $homepage->importBaseline();
+    foreach (array_keys(CmsPageIndexController::BUILT_IN) as $slug) {
+        if ($slug !== 'homepage') {
+            $changed += (int) $pages->importBaseline($slug);
+        }
+    }
+
+    $excluded = [...array_keys(CmsPageIndexController::BUILT_IN), 'site-announcement', 'site-footer'];
+    foreach (Page::query()->whereNotIn('slug', $excluded)->select(['id', 'slug'])->lazyById() as $page) {
+        $changed += (int) $pages->importBaseline($page->slug);
+    }
+
+    $this->info("Imported or updated {$changed} draft snapshots.");
+
+    return Command::SUCCESS;
+})->purpose('Import existing storefront content into Page Builder drafts');
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

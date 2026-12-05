@@ -2,6 +2,10 @@
 @section('title', 'Orders')
 @section('content')
     <h1>Orders</h1>
+    <form class="toolbar" action="{{ route('cms.orders.index') }}">
+        <label>Order number or customer email <input type="search" name="q" value="{{ $search }}"></label>
+        <button class="quiet">Search</button>
+    </form>
     <div class="panel scroll">
         <table>
             <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Method</th><th>Payment</th><th>Status</th><th>Placed</th></tr></thead>

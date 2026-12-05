@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'title',
     'slug',
     'content',
+    'layout',
+    'blocks',
     'meta_title',
     'meta_description',
     'status',
@@ -21,6 +23,6 @@ class Page extends Model
 
     protected function casts(): array
     {
-        return ['published_at' => 'datetime'];
+        return ['published_at' => 'datetime', 'blocks' => 'array'];
     }
 }

@@ -13,6 +13,19 @@
         </label>
         <button class="quiet">Open section</button>
     </form>
+    @if ($selected === 'faq')
+        <p><a href="{{ route('cms.editorial.index', 'faqs') }}">Manage FAQ questions and answers</a></p>
+    @endif
+    @if ($placements)
+        <section class="toolbar" aria-label="Section images">
+            <strong>Section images</strong>
+            <div class="photo-actions">
+                @foreach ($placements as $placement)
+                    <a href="{{ route('cms.section', ['banners', 'placement' => $placement]) }}">{{ \App\Http\Controllers\CmsController::BANNER_PLACEMENTS[$placement] }}</a>
+                @endforeach
+            </div>
+        </section>
+    @endif
     <form class="panel" method="post" action="{{ route('cms.copy.update') }}">
         @csrf
         <input type="hidden" name="group" value="{{ $selected }}">

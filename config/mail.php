@@ -1,5 +1,19 @@
 <?php
 
+$businessMailers = [];
+foreach (['hello', 'support', 'orders', 'partnerships'] as $mailbox) {
+    $prefix = 'MAIL_'.strtoupper($mailbox);
+    $businessMailers[$mailbox] = [
+        'transport' => 'smtp',
+        'scheme' => env('MAIL_BUSINESS_SCHEME', env('MAIL_SCHEME', 'smtps')),
+        'host' => env('MAIL_BUSINESS_HOST', env('MAIL_HOST', 'smtp.hostinger.com')),
+        'port' => env('MAIL_BUSINESS_PORT', env('MAIL_PORT', 465)),
+        'username' => env($prefix.'_USERNAME', $mailbox.'@20ish.store'),
+        'password' => env($prefix.'_PASSWORD'),
+        'timeout' => 12,
+    ];
+}
+
 return [
 
     /*
@@ -36,6 +50,7 @@ return [
     */
 
     'mailers' => [
+        ...$businessMailers,
 
         'smtp' => [
             'transport' => 'smtp',
